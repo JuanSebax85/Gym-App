@@ -561,7 +561,16 @@ export class Viewer {
         const sides = d.at === 'both' || !d.at ? ['L', 'R'] : [d.at];
         for (const sd of sides) {
           const w = make(); this.propsG.add(w);
-          this._dyn.push((j) => w.position.copy(sd === 'L' ? j.gripL : j.gripR));
+          if (d.ax === 'hammer') {
+            // agarre neutro: el eje de la mancuerna queda perpendicular al antebrazo, en el plano sagital
+            const X = new V3(1, 0, 0), f = new V3(), bb = new V3();
+            this._dyn.push((j) => {
+              const g = sd === 'L' ? j.gripL : j.gripR, e = sd === 'L' ? j.elbowL : j.elbowR;
+              w.position.copy(g);
+              f.copy(g).sub(e).normalize(); bb.set(0, -f.z, f.y).normalize();
+              w.quaternion.setFromUnitVectors(X, bb);
+            });
+          } else this._dyn.push((j) => w.position.copy(sd === 'L' ? j.gripL : j.gripR));
         }
         continue;
       } else if (d.t === 'cable') {
@@ -615,6 +624,7 @@ export class Viewer {
       const fdir = r2.T.clone().sub(r2.E).normalize();
       j['grip' + side] = r2.T.clone().add(fdir.multiplyScalar(L.grip));
       j['elbow' + side] = r2.E;
+      j['sh' + side] = S.clone();
 
       // pierna
       const H = pt(Mp, sx * L.hipX, L.hipY, 0);
