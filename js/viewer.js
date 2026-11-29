@@ -14,9 +14,10 @@ export const COL = { primary: '#ff4d6d', secondary: '#3de2ff', ghost: '#93a6d6',
 const U = { uCam: { value: 3.6 }, uTime: { value: 0 } };
 
 const VERT = `
-varying vec3 vN; varying vec3 vV; varying float vDepth; varying vec3 vW; varying vec2 vUv;
+attribute vec3 aF;
+varying vec3 vN; varying vec3 vV; varying float vDepth; varying vec3 vW; varying vec3 vF;
 void main(){
-  vUv = uv;
+  vF = aF;
   vec4 mv = modelViewMatrix * vec4(position,1.0);
   vN = normalize(normalMatrix * normal);
   vV = normalize(-mv.xyz);
@@ -27,14 +28,16 @@ void main(){
 const FRAG = `
 uniform vec3 uColor; uniform float uFill; uniform float uRim; uniform float uAlpha;
 uniform float uScan; uniform float uCam; uniform float uTime; uniform float uGlow; uniform float uFiber;
-varying vec3 vN; varying vec3 vV; varying float vDepth; varying vec3 vW; varying vec2 vUv;
+varying vec3 vN; varying vec3 vV; varying float vDepth; varying vec3 vW; varying vec3 vF;
 void main(){
   float ndv = abs(dot(normalize(vN), normalize(vV)));
   float rim = pow(1.0 - ndv, 2.2);
   float df = clamp(1.25 - (vDepth - uCam) * 1.15, 0.28, 1.0);
   float scan = uScan * pow(0.5 + 0.5 * sin(vW.y * 150.0 - uTime * 0.7), 8.0);
-  float fib = 1.0 - uFiber * 0.5 * (0.5 - 0.5 * cos(vUv.x * 6.2832 * 16.0));
-  float a = (uFill * (1.0 - 0.45 * rim) * fib + uRim * rim + scan) * uAlpha * df * uGlow;
+  float st = vF.z > 0.5 ? cos(atan(vF.y, vF.x) * 30.0) : cos(vF.x * 6.2832 * 14.0);
+  float fib = 1.0 - uFiber * 0.55 * (0.5 - 0.5 * st);
+  float ff = gl_FrontFacing ? 1.0 : 0.4;
+  float a = (uFill * (1.0 - 0.45 * rim) * fib + uRim * rim + scan) * uAlpha * df * uGlow * ff;
   gl_FragColor = vec4(uColor * (0.85 + 0.5 * rim), clamp(a, 0.0, 1.0));
 }`;
 
@@ -46,7 +49,7 @@ function glass(color, o = {}) {
       uGlow: { value: 1 }, uFiber: { value: o.fiber ?? 0 }, uCam: U.uCam, uTime: U.uTime,
     },
     vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.AdditiveBlending, side: o.double ? THREE.DoubleSide : THREE.FrontSide,
   });
 }
 
@@ -69,6 +72,53 @@ function tapered(len, r0, r1) {
   // hay un salto entre r0 en y=0 y r1 en y=-len: la línea recta los une
   return new THREE.LatheGeometry(pts, 18);
 }
+
+
+// ---------- Geometrías anatómicas ----------
+// Vientre muscular fusiforme a lo largo de Y (de +len/2 a -len/2), sección elíptica.
+function belly(len, r, { peak = 0.45, wx = 1, wz = 1, b = 0.7 } = {}) {
+  const a = Math.log(0.5) / Math.log(peak), pts = [], n = 20;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    pts.push(new THREE.Vector2(Math.max(0.0005, r * Math.pow(Math.sin(Math.PI * Math.pow(t, a)), b)), len / 2 - t * len));
+  }
+  const g = new THREE.LatheGeometry(pts, 16);
+  g.scale(wx, 1, wz);
+  const uv = g.attributes.uv, f = new Float32Array(uv.count * 3);
+  for (let i = 0; i < uv.count; i++) f[i * 3] = uv.getX(i);
+  g.setAttribute('aF', new THREE.BufferAttribute(f, 3));
+  return g;
+}
+
+// Placa muscular que abulta sobre una superficie: contorno (x,y) + función de superficie.
+function padGeo(pts, depth, surf, { sign = 1, rings = 6, focus } = {}) {
+  const curve = new THREE.CatmullRomCurve3(pts.map(([x, y]) => new V3(x, y, 0)), true, 'catmullrom', 0.5);
+  let o = curve.getPoints(30).slice(0, -1).map((p) => [p.x, p.y]);
+  const cx = o.reduce((a, p) => a + p[0], 0) / o.length, cy = o.reduce((a, p) => a + p[1], 0) / o.length;
+  const fx = focus ? focus[0] : cx, fy = focus ? focus[1] : cy;
+  const n = o.length, pos = [], af = [], idx = [];
+  const put = (x, y, s) => {
+    const z = sign * (surf(x, y) + 0.004 + depth * Math.sqrt(Math.max(0, 1 - s * s)));
+    pos.push(x - cx, y - cy, z); af.push(x - fx, y - fy, 1);
+  };
+  for (let k = 0; k < rings; k++) { const s = 1 - k / rings; for (const [x, y] of o) put(cx + (x - cx) * s, cy + (y - cy) * s, s); }
+  put(cx, cy, 0);
+  const area = o.reduce((a, p, i) => a + (p[0] * o[(i + 1) % n][1] - o[(i + 1) % n][0] * p[1]), 0);
+  const ccw = (area > 0) === (sign > 0);
+  for (let k = 0; k < rings - 1; k++) for (let i = 0; i < n; i++) {
+    const a = k * n + i, b = k * n + (i + 1) % n, c = (k + 1) * n + i, d = (k + 1) * n + (i + 1) % n;
+    ccw ? idx.push(a, b, c, b, d, c) : idx.push(a, c, b, b, c, d);
+  }
+  const last = (rings - 1) * n, apex = rings * n;
+  for (let i = 0; i < n; i++) { const a = last + i, b = last + (i + 1) % n; ccw ? idx.push(a, b, apex) : idx.push(a, apex, b); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('aF', new THREE.Float32BufferAttribute(af, 3));
+  g.setIndex(idx); g.computeVertexNormals();
+  return { geo: g, cx, cy };
+}
+const mirrorPts = (pts, sx) => pts.map(([x, y]) => [x * sx, y]);
+const ellSurf = (rx, ry, rz, cy = 0) => (x, y) => rz * Math.sqrt(Math.max(0, 1 - (x / rx) ** 2 - ((y - cy) / ry) ** 2));
 
 // ---------- IK de dos huesos ----------
 function ik(A, T, l1, l2, pole) {
@@ -106,82 +156,117 @@ const pt = (M, x, y, z) => new V3(x, y, z).applyMatrix4(M);
 
 // ---------- Figura ----------
 function buildFigure(scene) {
-  const ghost = glass(COL.ghost, { fill: 0.055, rim: 1.1, alpha: 0.9, scan: 0.1 });
+  const ghost = glass(COL.ghost, { fill: 0.028, rim: 0.75, alpha: 0.9, scan: 0.08 });
   const mus = {}, reg = {};
-  const matFor = (id) => (mus[id] ||= glass(COL.ghost, { fill: 0.09, rim: 0.6, alpha: 0.9, fiber: 1 }));
-  const mu = (parent, id, pos, rad, rot) => {
-    const m = ell(parent, matFor(id), pos, rad, rot);
-    (reg[id] ||= []).push(m); m.userData.base = m.scale.clone();
+  const matFor = (id) => (mus[id] ||= id === 'tendon'
+    ? glass('#e4eaff', { fill: 0.2, rim: 0.55, alpha: 0.9, double: true })
+    : glass(COL.ghost, { fill: 0.12, rim: 0.65, alpha: 0.95, fiber: 1, double: true }));
+  const add = (parent, id, geo, pos, rot) => {
+    const m = new THREE.Mesh(geo, matFor(id));
+    m.position.set(...pos);
+    if (rot) m.rotation.set(rot[0] * D2R, rot[1] * D2R, rot[2] * D2R);
+    parent.add(m); (reg[id] ||= []).push(m); m.userData.base = m.scale.clone();
     return m;
   };
+  // fusiforme
+  const fus = (parent, id, pos, len, r, o = {}, rot) => add(parent, id, belly(len, r, o), pos, rot);
+  // placas en ambos lados
+  const pads = (parent, id, pts, depth, surf, o = {}) => {
+    for (const sx of [1, -1]) {
+      const { geo, cx, cy } = padGeo(mirrorPts(pts, sx), depth, surf, { ...o, focus: o.focus && [o.focus[0] * sx, o.focus[1]] });
+      add(parent, id, geo, [cx, cy, 0]);
+    }
+  };
+  const padOne = (parent, id, pts, depth, surf, o = {}) => { const { geo, cx, cy } = padGeo(pts, depth, surf, o); return add(parent, id, geo, [cx, cy, 0]); };
 
   const g = {};
   const mk = (n) => { const o = new THREE.Group(); scene.add(o); g[n] = o; return o; };
   const P = mk('P'), W = mk('W'), C = mk('C'), N = mk('N');
 
-  // Pelvis y glúteos
+  const chestS = ellSurf(0.2, 0.2, 0.12, 0.14), absS = ellSurf(0.145, 0.125, 0.095, 0.09), pelvS = ellSurf(0.16, 0.105, 0.108, 0);
+
+  // ===== Pelvis =====
   ell(P, ghost, [0, 0, 0], [0.16, 0.105, 0.108]);
-  for (const s of [1, -1]) {
-    mu(P, 'gluteo', [s * 0.08, -0.012, -0.09], [0.09, 0.1, 0.066]);
-    mu(P, 'gluteo_medio', [s * 0.14, 0.03, -0.015], [0.052, 0.08, 0.08]);
-  }
-  // Abdomen
+  pads(P, 'gluteo', [[0.008, 0.075], [0.1, 0.1], [0.16, 0.05], [0.17, -0.03], [0.125, -0.092], [0.03, -0.105], [0.006, -0.03]], 0.034, pelvS, { sign: -1 });
+  pads(P, 'gluteo_medio', [[0.1, 0.085], [0.165, 0.07], [0.172, 0.0], [0.135, -0.012], [0.105, 0.03]], 0.02, pelvS, { sign: -1 });
+  // Cresta ilíaca / ingle (tendinoso)
+  for (const s of [1, -1]) fus(P, 'tendon', [s * 0.1, 0.012, 0.085], 0.14, 0.007, { peak: 0.5 }, [0, 0, s * -62]);
+
+  // ===== Abdomen =====
   ell(W, ghost, [0, 0.09, 0], [0.145, 0.125, 0.095]);
-  [[0.012, 0.04, 0.034], [0.066, 0.042, 0.034], [0.122, 0.04, 0.032], [0.178, 0.036, 0.028]].forEach(([y, rx, ry]) => {
-    for (const s of [1, -1]) mu(W, 'abdomen', [s * 0.042, y, 0.088], [rx, ry, 0.024]);
+  const rows = [[0.005, 0.036, 0.04], [0.063, 0.036, 0.046], [0.123, 0.034, 0.05], [0.183, 0.03, 0.044]];
+  rows.forEach(([cy, hh, hw]) => {
+    const pts = [[0.008, cy + hh], [hw * 0.55, cy + hh * 1.02], [hw, cy + hh * 0.7], [hw * 1.02, cy - hh * 0.7], [hw * 0.55, cy - hh * 1.02], [0.008, cy - hh]];
+    pads(W, 'abdomen', [[0.009, cy + hh * 0.9], [hw * 0.6 + 0.01, cy + hh], [hw + 0.012, cy + hh * 0.6], [hw + 0.014, cy - hh * 0.6], [hw * 0.6 + 0.01, cy - hh], [0.009, cy - hh * 0.9]], 0.014, absS);
   });
-  for (const s of [1, -1]) {
-    mu(W, 'oblicuos', [s * 0.128, 0.09, 0.03], [0.05, 0.115, 0.07]);
-    mu(W, 'lumbar', [s * 0.042, 0.1, -0.088], [0.038, 0.12, 0.032]);
-  }
-  // Tórax
+  padOne(W, 'tendon', [[-0.007, 0.21], [0.007, 0.21], [0.007, -0.02], [-0.007, -0.02]], 0.007, absS); // línea alba
+  for (const y of [0.037, 0.095, 0.153]) padOne(W, 'tendon', [[-0.06, y + 0.004], [0.06, y + 0.004], [0.06, y - 0.004], [-0.06, y - 0.004]], 0.006, absS);
+  pads(W, 'oblicuos', [[0.092, 0.01], [0.145, 0.03], [0.152, 0.1], [0.14, 0.19], [0.105, 0.21], [0.096, 0.12]], 0.018, absS);
+  pads(W, 'lumbar', [[0.012, -0.03], [0.07, -0.025], [0.08, 0.1], [0.056, 0.215], [0.012, 0.215]], 0.022, absS, { sign: -1 });
+
+  // ===== Tórax =====
   ell(C, ghost, [0, 0.14, 0], [0.2, 0.2, 0.12]);
-  for (const s of [1, -1]) {
-    mu(C, 'pecho', [s * 0.1, 0.205, 0.092], [0.112, 0.09, 0.05], [0, s * -10, s * 6]);
-    mu(C, 'pecho', [s * 0.095, 0.13, 0.098], [0.1, 0.05, 0.04], [0, s * -8, 0]);
-    mu(C, 'dorsal', [s * 0.112, 0.07, -0.085], [0.09, 0.14, 0.04], [0, 0, s * 12]);
-    mu(C, 'espalda_media', [s * 0.065, 0.18, -0.108], [0.065, 0.075, 0.03]);
-    mu(C, 'espalda_media', [s * 0.13, 0.2, -0.1], [0.06, 0.055, 0.03]);
-    mu(C, 'trapecio', [s * 0.078, 0.305, -0.02], [0.11, 0.05, 0.07], [0, 0, s * -20]);
-  }
-  mu(C, 'trapecio', [0, 0.22, -0.114], [0.08, 0.14, 0.028]);
-  // Cuello y cabeza
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.052, 0.13, 14, 1, true), ghost);
+  pads(C, 'pecho', [[0.014, 0.288], [0.08, 0.298], [0.14, 0.286], [0.194, 0.258], [0.2, 0.226], [0.17, 0.186], [0.14, 0.13], [0.09, 0.094], [0.03, 0.098], [0.011, 0.14], [0.011, 0.22]], 0.034, chestS, { focus: [0.21, 0.23], rings: 7 });
+  pads(C, 'dorsal', [[0.04, 0.025], [0.1, 0.0], [0.165, 0.04], [0.198, 0.12], [0.19, 0.195], [0.15, 0.175], [0.11, 0.12], [0.055, 0.085]], 0.03, chestS, { sign: -1, focus: [0.2, 0.19] });
+  pads(C, 'espalda_media', [[0.03, 0.245], [0.1, 0.255], [0.17, 0.238], [0.19, 0.195], [0.15, 0.15], [0.09, 0.13], [0.03, 0.15]], 0.026, chestS, { sign: -1 });
+  padOne(C, 'trapecio', [[0, 0.345], [0.075, 0.325], [0.15, 0.293], [0.195, 0.27], [0.125, 0.235], [0.065, 0.17], [0.026, 0.085], [0, 0.015], [-0.026, 0.085], [-0.065, 0.17], [-0.125, 0.235], [-0.195, 0.27], [-0.15, 0.293], [-0.075, 0.325]], 0.032, chestS, { sign: -1, focus: [0, 0.4] });
+  for (const s of [1, -1]) fus(C, 'trapecio', [s * 0.1, 0.305, 0.03], 0.2, 0.034, { peak: 0.5, wz: 0.8 }, [0, 0, s * -78]);
+  // Clavícula y esternón
+  for (const s of [1, -1]) fus(C, 'tendon', [s * 0.1, 0.285, 0.1], 0.2, 0.008, { peak: 0.5 }, [0, 0, s * -84]);
+  padOne(C, 'tendon', [[-0.012, 0.29], [0.012, 0.29], [0.014, 0.1], [-0.014, 0.1]], 0.01, chestS);
+
+  // ===== Cuello y cabeza =====
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.054, 0.14, 14, 1, true), ghost);
   neck.position.set(0, 0.05, 0); N.add(neck);
-  for (const s of [1, -1]) mu(N, 'trapecio', [s * 0.03, 0.05, 0.034], [0.018, 0.07, 0.02], [0, 0, s * 18]);
+  for (const s of [1, -1]) fus(N, 'trapecio', [s * 0.03, 0.04, 0.036], 0.17, 0.02, { peak: 0.5 }, [8, 0, s * 14]);
   ell(N, ghost, [0, 0.16, 0.01], [0.085, 0.107, 0.1]);
   ell(N, ghost, [0, 0.11, 0.045], [0.06, 0.055, 0.06]);
-  ell(N, ghost, [0, 0.145, 0.108], [0.02, 0.03, 0.03]); // nariz
+  ell(N, ghost, [0, 0.145, 0.108], [0.02, 0.03, 0.03]);
+  for (const s of [1, -1]) ell(N, ghost, [s * 0.088, 0.16, 0.0], [0.014, 0.03, 0.02]);
 
-  // Extremidades
+  // ===== Extremidades =====
   const limbs = {};
   for (const [side, sx] of [['L', 1], ['R', -1]]) {
     const ua = new THREE.Group(), fa = new THREE.Group(), th = new THREE.Group(), sh = new THREE.Group(), ft = new THREE.Group();
     [ua, fa, th, sh, ft].forEach((o) => scene.add(o));
-    ua.add(new THREE.Mesh(tapered(L.upper, 0.056, 0.045), ghost));
-    mu(ua, 'hombro_ant', [sx * 0.004, -0.06, 0.045], [0.05, 0.085, 0.046]);
-    mu(ua, 'hombro_lat', [sx * 0.05, -0.055, 0], [0.04, 0.09, 0.048]);
-    mu(ua, 'hombro_post', [0, -0.06, -0.046], [0.05, 0.08, 0.04]);
-    mu(ua, 'biceps', [0, -0.16, 0.036], [0.042, 0.105, 0.038]);
-    mu(ua, 'triceps', [0, -0.15, -0.04], [0.045, 0.115, 0.04]);
-    mu(ua, 'triceps', [sx * 0.032, -0.14, -0.03], [0.03, 0.09, 0.035]);
-    fa.add(new THREE.Mesh(tapered(L.fore, 0.046, 0.032), ghost));
-    mu(fa, 'antebrazo', [0, -0.09, 0.004], [0.048, 0.115, 0.044]);
-    mu(fa, 'antebrazo', [-sx * 0.022, -0.16, -0.01], [0.032, 0.1, 0.03]);
-    ell(fa, ghost, [0, -L.fore - 0.05, 0], [0.036, 0.07, 0.026]);
-    ell(fa, ghost, [sx * 0.03, -L.fore - 0.02, 0.012], [0.012, 0.035, 0.012]);
-    th.add(new THREE.Mesh(tapered(L.thigh, 0.09, 0.062), ghost));
-    mu(th, 'cuadriceps', [0, -0.2, 0.042], [0.066, 0.19, 0.056]);
-    mu(th, 'cuadriceps', [sx * 0.046, -0.19, 0.022], [0.045, 0.17, 0.05]);
-    mu(th, 'cuadriceps', [-sx * 0.036, -0.31, 0.036], [0.046, 0.1, 0.048]);
-    mu(th, 'femoral', [0, -0.2, -0.046], [0.062, 0.185, 0.05]);
-    mu(th, 'femoral', [-sx * 0.026, -0.19, -0.05], [0.036, 0.17, 0.04]);
-    mu(th, 'aductores', [-sx * 0.056, -0.14, 0.0], [0.036, 0.13, 0.046]);
-    sh.add(new THREE.Mesh(tapered(L.shin, 0.062, 0.042), ghost));
-    mu(sh, 'gemelos', [0, -0.12, -0.04], [0.055, 0.13, 0.05]);
-    mu(sh, 'gemelos', [sx * 0.022, -0.1, -0.035], [0.04, 0.1, 0.042]);
-    mu(sh, 'tibial', [0, -0.15, 0.032], [0.032, 0.13, 0.028]);
+    // -- brazo --
+    ua.add(new THREE.Mesh(tapered(L.upper, 0.05, 0.04), ghost));
+    fus(ua, 'hombro_ant', [sx * 0.004, -0.075, 0.046], 0.17, 0.042, { peak: 0.4, wz: 0.9 });
+    fus(ua, 'hombro_lat', [sx * 0.052, -0.07, 0.0], 0.18, 0.043, { peak: 0.38, wx: 0.8 });
+    fus(ua, 'hombro_post', [0, -0.075, -0.048], 0.17, 0.042, { peak: 0.4, wz: 0.9 });
+    fus(ua, 'biceps', [sx * 0.012, -0.165, 0.038], 0.22, 0.034, { peak: 0.5 });
+    fus(ua, 'biceps', [-sx * 0.014, -0.16, 0.034], 0.2, 0.03, { peak: 0.5 });
+    fus(ua, 'triceps', [0, -0.15, -0.04], 0.23, 0.04, { peak: 0.42 });
+    fus(ua, 'triceps', [sx * 0.034, -0.14, -0.028], 0.18, 0.03, { peak: 0.45 });
+    fus(ua, 'tendon', [0, -0.285, 0.0], 0.06, 0.02, { peak: 0.5 });
+    fa.add(new THREE.Mesh(tapered(L.fore, 0.043, 0.03), ghost));
+    fus(fa, 'antebrazo', [sx * 0.014, -0.1, 0.012], 0.2, 0.034, { peak: 0.28, wz: 0.95 });
+    fus(fa, 'antebrazo', [-sx * 0.016, -0.11, -0.012], 0.22, 0.032, { peak: 0.3 });
+    fus(fa, 'tendon', [0, -0.235, 0.0], 0.07, 0.026, { peak: 0.5 });
+    // mano y dedos
+    ell(fa, ghost, [0, -L.fore - 0.04, 0], [0.038, 0.05, 0.02]);
+    for (let i = -1.5; i <= 1.5; i++) fus(fa, 'tendon', [i * 0.016, -L.fore - 0.1, 0], 0.07 - Math.abs(i) * 0.004, 0.008, { peak: 0.5 });
+    ell(fa, ghost, [sx * 0.04, -L.fore - 0.045, 0.01], [0.012, 0.035, 0.012]);
+    // -- pierna --
+    th.add(new THREE.Mesh(tapered(L.thigh, 0.088, 0.062), ghost));
+    fus(th, 'cuadriceps', [0, -0.2, 0.05], 0.36, 0.05, { peak: 0.42, wz: 0.85 });
+    fus(th, 'cuadriceps', [sx * 0.052, -0.215, 0.026], 0.36, 0.052, { peak: 0.42, wx: 0.9 }, [0, 0, sx * -2]);
+    fus(th, 'cuadriceps', [-sx * 0.04, -0.31, 0.042], 0.22, 0.046, { peak: 0.72, wz: 0.8 });
+    ell(th, matFor('tendon'), [0, -0.42, 0.056], [0.03, 0.034, 0.016]); reg.tendon.push(th.children[th.children.length - 1]);
+    fus(th, 'femoral', [sx * 0.026, -0.2, -0.05], 0.36, 0.046, { peak: 0.45 });
+    fus(th, 'femoral', [-sx * 0.026, -0.2, -0.05], 0.36, 0.042, { peak: 0.45 });
+    fus(th, 'aductores', [-sx * 0.058, -0.15, 0.0], 0.27, 0.04, { peak: 0.33, wx: 0.8, wz: 1.1 });
+    fus(th, 'tendon', [sx * 0.078, -0.21, 0.004], 0.38, 0.012, { peak: 0.5, wz: 1.5 });
+    sh.add(new THREE.Mesh(tapered(L.shin, 0.058, 0.04), ghost));
+    fus(sh, 'tendon', [0, -0.04, 0.052], 0.1, 0.014, { peak: 0.5 });
+    fus(sh, 'gemelos', [sx * 0.024, -0.12, -0.04], 0.26, 0.043, { peak: 0.3 });
+    fus(sh, 'gemelos', [-sx * 0.024, -0.12, -0.04], 0.26, 0.043, { peak: 0.3 });
+    fus(sh, 'gemelos', [0, -0.2, -0.034], 0.22, 0.034, { peak: 0.42 });
+    fus(sh, 'tendon', [0, -0.35, -0.03], 0.12, 0.014, { peak: 0.5 });
+    fus(sh, 'tibial', [sx * 0.012, -0.17, 0.034], 0.28, 0.026, { peak: 0.3 });
+    // pie
     ell(ft, ghost, [0, -0.045, 0.06], [0.042, 0.038, 0.115]);
+    fus(ft, 'tendon', [0, 0.03, -0.015], 0.1, 0.02, { peak: 0.5 });
     limbs[side] = { ua, fa, th, sh, ft, sx };
   }
   return { g, limbs, mus, reg, ghost };
@@ -292,13 +377,14 @@ export class Viewer {
     this.t = 0;
     const pc = new THREE.Color(COL.primary), sc = new THREE.Color(COL.secondary), gc = new THREE.Color(COL.ghost);
     for (const [id, m] of Object.entries(this.fig.mus)) {
+      if (id === 'tendon') continue;
       const u = m.uniforms;
       let k = 0;
-      if (primary.includes(id)) { u.uColor.value.copy(pc); u.uFill.value = 0.72; u.uRim.value = 1.0; u.uAlpha.value = 1; k = 1; }
+      if (primary.includes(id)) { u.uColor.value.copy(pc); u.uFill.value = 0.8; u.uRim.value = 1.0; u.uAlpha.value = 1; k = 1; }
       else if (secondary.includes(id)) { u.uColor.value.copy(sc); u.uFill.value = 0.42; u.uRim.value = 0.85; u.uAlpha.value = 0.95; k = 0.5; }
-      else { u.uColor.value.copy(gc); u.uFill.value = 0.09; u.uRim.value = 0.6; u.uAlpha.value = 0.9; }
+      else { u.uColor.value.copy(gc); u.uFill.value = 0.12; u.uRim.value = 0.65; u.uAlpha.value = 0.95; }
       m.userData.p = k;
-      for (const mesh of this.fig.reg[id] || []) mesh.scale.copy(mesh.userData.base).multiplyScalar(k ? 1.07 : 1);
+      for (const mesh of this.fig.reg[id] || []) mesh.scale.copy(mesh.userData.base).multiplyScalar(k ? 1.06 : 1);
     }
     this._buildLabels(primary, secondary, names);
     this._buildTrail();
