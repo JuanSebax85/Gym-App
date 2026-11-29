@@ -1,5 +1,5 @@
 // Service worker: la app funciona sin conexión (útil en el gym con mala señal).
-const VERSION = 'forma-v3';
+const VERSION = 'forma-v4';
 const CORE = [
   './', 'index.html', 'css/style.css', 'js/app.js', 'js/data.js', 'js/poses.js', 'js/viewer.js',
   'vendor/three.min.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',

@@ -9,7 +9,7 @@ const V3 = THREE.Vector3;
 const L = { thigh: 0.43, shin: 0.42, upper: 0.30, fore: 0.27, grip: 0.06, hipX: 0.095, hipY: -0.03,
   waist: 0.07, chest: 0.18, shX: 0.2, shY: 0.26, neck: 0.33 };
 
-export const COL = { primary: '#ff4d6d', secondary: '#3de2ff', ghost: '#93a6d6', prop: '#6a7aa8' };
+export const COL = { primary: '#ff5470', secondary: '#4fc9e6', ghost: '#a8bad8', muscle: '#93a8cb', prop: '#454d63' };
 
 const U = { uCam: { value: 3.6 }, uTime: { value: 0 } };
 
@@ -26,30 +26,30 @@ void main(){
   gl_Position = projectionMatrix * mv;
 }`;
 const FRAG = `
-uniform vec3 uColor; uniform float uFill; uniform float uRim; uniform float uAlpha;
-uniform float uScan; uniform float uCam; uniform float uTime; uniform float uGlow; uniform float uFiber;
+uniform vec3 uColor; uniform float uRim; uniform float uAlpha; uniform float uGlow; uniform float uFiber;
 varying vec3 vN; varying vec3 vV; varying float vDepth; varying vec3 vW; varying vec3 vF;
 void main(){
-  float ndv = abs(dot(normalize(vN), normalize(vV)));
-  float rim = pow(1.0 - ndv, 2.2);
-  float df = clamp(1.25 - (vDepth - uCam) * 1.15, 0.28, 1.0);
-  float scan = uScan * pow(0.5 + 0.5 * sin(vW.y * 150.0 - uTime * 0.7), 8.0);
+  vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n;
+  vec3 v = normalize(vV);
+  float key = max(dot(n, normalize(vec3(-0.35, 0.6, 0.75))), 0.0);
+  float fill = max(dot(n, normalize(vec3(0.7, -0.2, 0.3))), 0.0) * 0.22;
+  float lit = 0.62 + 0.55 * key + fill;
+  float rim = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 2.6);
   float st = vF.z > 0.5 ? cos(atan(vF.y, vF.x) * 30.0) : cos(vF.x * 6.2832 * 14.0);
-  float fib = 1.0 - uFiber * 0.55 * (0.5 - 0.5 * st);
-  float ff = gl_FrontFacing ? 1.0 : 0.4;
-  float a = (uFill * (1.0 - 0.45 * rim) * fib + uRim * rim + scan) * uAlpha * df * uGlow * ff;
-  gl_FragColor = vec4(uColor * (0.85 + 0.5 * rim), clamp(a, 0.0, 1.0));
+  float fib = 1.0 - uFiber * 0.22 * (0.5 - 0.5 * st);
+  vec3 col = uColor * lit * fib * uGlow + vec3(0.75, 0.85, 1.0) * rim * 0.22 * uRim;
+  gl_FragColor = vec4(col, uAlpha);
 }`;
 
 function glass(color, o = {}) {
   return new THREE.ShaderMaterial({
     uniforms: {
-      uColor: { value: new THREE.Color(color) }, uFill: { value: o.fill ?? 0.04 },
-      uRim: { value: o.rim ?? 0.7 }, uAlpha: { value: o.alpha ?? 1 }, uScan: { value: o.scan ?? 0 },
-      uGlow: { value: 1 }, uFiber: { value: o.fiber ?? 0 }, uCam: U.uCam, uTime: U.uTime,
+      uColor: { value: new THREE.Color(color) }, uRim: { value: o.rim ?? 0.7 }, uAlpha: { value: o.alpha ?? 1 },
+      uGlow: { value: 1 }, uFiber: { value: o.fiber ?? 0 },
     },
-    vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false,
-    blending: THREE.AdditiveBlending, side: o.double ? THREE.DoubleSide : THREE.FrontSide,
+    vertexShader: VERT, fragmentShader: FRAG, transparent: (o.alpha ?? 1) < 1, depthWrite: true,
+    side: o.double ? THREE.DoubleSide : THREE.FrontSide,
+    polygonOffset: !!o.double, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   });
 }
 
@@ -156,11 +156,11 @@ const pt = (M, x, y, z) => new V3(x, y, z).applyMatrix4(M);
 
 // ---------- Figura ----------
 function buildFigure(scene) {
-  const ghost = glass(COL.ghost, { fill: 0.028, rim: 0.75, alpha: 0.9, scan: 0.08 });
+  const ghost = glass(COL.ghost, { rim: 0.8 });
   const mus = {}, reg = {};
   const matFor = (id) => (mus[id] ||= id === 'tendon'
-    ? glass('#e4eaff', { fill: 0.2, rim: 0.55, alpha: 0.9, double: true })
-    : glass(COL.ghost, { fill: 0.12, rim: 0.65, alpha: 0.95, fiber: 1, double: true }));
+    ? glass('#c9d4ec', { rim: 0.4, alpha: 0.6, double: true })
+    : glass(COL.muscle, { rim: 0.5, alpha: 0.55, fiber: 1, double: true }));
   const add = (parent, id, geo, pos, rot) => {
     const m = new THREE.Mesh(geo, matFor(id));
     m.position.set(...pos);
@@ -272,8 +272,8 @@ function buildFigure(scene) {
   return { g, limbs, mus, reg, ghost };
 }
 
-function propMat() { return glass(COL.prop, { fill: 0.05, rim: 0.7, alpha: 0.9 }); }
-const lineMat = () => new THREE.LineBasicMaterial({ color: COL.prop, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending });
+function propMat() { return glass(COL.prop, { rim: 1.0 }); }
+const lineMat = () => new THREE.LineBasicMaterial({ color: '#9aa6c4', transparent: true, opacity: 0.45, depthWrite: false });
 
 // ---------- Visor ----------
 export class Viewer {
@@ -375,14 +375,16 @@ export class Viewer {
     this.tgt = { ...this.tgt, ...anim.cam, dist: anim.cam.dist };
     this.cam = { ...this.tgt };
     this.t = 0;
-    const pc = new THREE.Color(COL.primary), sc = new THREE.Color(COL.secondary), gc = new THREE.Color(COL.ghost);
+    const pc = new THREE.Color(COL.primary), sc = new THREE.Color(COL.secondary), gc = new THREE.Color(COL.muscle);
     for (const [id, m] of Object.entries(this.fig.mus)) {
       if (id === 'tendon') continue;
       const u = m.uniforms;
       let k = 0;
-      if (primary.includes(id)) { u.uColor.value.copy(pc); u.uFill.value = 0.8; u.uRim.value = 1.0; u.uAlpha.value = 1; k = 1; }
-      else if (secondary.includes(id)) { u.uColor.value.copy(sc); u.uFill.value = 0.42; u.uRim.value = 0.85; u.uAlpha.value = 0.95; k = 0.5; }
-      else { u.uColor.value.copy(gc); u.uFill.value = 0.12; u.uRim.value = 0.65; u.uAlpha.value = 0.95; }
+      m.transparent = true;
+      if (primary.includes(id)) { u.uColor.value.copy(pc); u.uRim.value = 0.8; u.uAlpha.value = 1; m.transparent = false; k = 1; }
+      else if (secondary.includes(id)) { u.uColor.value.copy(sc); u.uRim.value = 0.7; u.uAlpha.value = 0.9; k = 0.5; }
+      else { u.uColor.value.copy(gc); u.uRim.value = 0.4; u.uAlpha.value = 0.4; }
+      m.needsUpdate = true;
       m.userData.p = k;
       for (const mesh of this.fig.reg[id] || []) mesh.scale.copy(mesh.userData.base).multiplyScalar(k ? 1.06 : 1);
     }
