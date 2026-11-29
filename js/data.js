@@ -49,7 +49,7 @@ export const DAYS = [
         'Codos un poco flexionados, sube hasta la altura de los hombros sin impulso.',
         ['hombro_lat'], ['trapecio']),
       ex('curl_mancuernas', 'Curl con mancuernas', 2, '10–12', 60,
-        'Codos quietos pegados al cuerpo. Baja lento (2–3 s).',
+        'Codos quietos pegados al cuerpo; gira la palma hacia arriba mientras subes. Baja lento (2–3 s).',
         ['biceps'], ['antebrazo']),
       ex('triceps_polea_barra', 'Extensión de tríceps en polea (barra)', 2, '10–12', 60,
         'Codos fijos a los lados; extiende completo y aprieta abajo.',
