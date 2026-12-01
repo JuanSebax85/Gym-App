@@ -138,7 +138,7 @@ function warmHtml(day, date) {
   return `<details class="card warm page"><summary><span class="wt">Calentamiento<small>${esc(w.focus)} · ≈10 min</small></span><b class="num wc" data-wcount>${n}/${w.items.length}</b></summary>
     <ol>${w.items.map((it, i) => `<li><div class="wi${st[i] ? ' on' : ''}"><button class="wchk" data-warm="${date}|${i}" aria-label="Marcar ${esc(it.n)}" aria-pressed="${!!st[i]}"><i>${ICON.check}</i></button>
       <button class="wtxt" data-ex="${it.x}"><span><b>${esc(it.n)}</b><em>${esc(it.t)}</em><small>${esc(it.d)}</small></span><s>${ICON.chev}</s></button></div></li>`).join('')}</ol>
-    <p class="note">Movimientos dinámicos, sin estiramientos largos antes de levantar. Si algo duele, omítelo.</p></details>`;
+    <p class="note">Movilidad articular y activación muscular. El cardio y las series de aproximación van aparte. Si algo duele, omítelo.</p></details>`;
 }
 
 function exRow(e, i, date) {

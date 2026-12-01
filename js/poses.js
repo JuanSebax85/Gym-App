@@ -431,16 +431,6 @@ const defs = {
     props: [{ t: 'cable', a: [0, 2.3, 0.5], to: 'mid' }, { t: 'bar', ends: true }, column(0, 0.55, 2.3)],
   },
   // ================= Calentamientos =================
-  marcha: {
-    cam: { az: 50, el: 8, dist: 4.2, ty: 0.92 },
-    frames: [
-      { fL: [0.12, 0.55, 0.28], fR: [-0.12, 0.08, 0], kL: [0.05, 0.1, 1], kR: [-0.05, 0.1, 1],
-        hL: [0.22, 1.12, -0.22], pL: [0.1, -0.3, -1], hR: [-0.22, 1.18, 0.38], pR: [-0.1, -1, 0] },
-      { fL: [0.12, 0.08, 0], fR: [-0.12, 0.55, 0.28],
-        hL: [0.22, 1.18, 0.38], pL: [0.1, -1, 0], hR: [-0.22, 1.12, -0.22], pR: [-0.1, -0.3, -1] },
-    ],
-    props: [],
-  },
   circulos_brazos: {
     cam: { az: 62, el: 8, dist: 4.3, ty: 0.95 },
     frames: [0, 45, 90, 135, 180, 225, 270, 315, 360].map((a, i) => ({
@@ -457,14 +447,14 @@ const defs = {
     ],
     props: [],
   },
-  retraccion_banda: {
+  apertura_escapular: {
     cam: { az: 40, el: 12, dist: 4.3, ty: 1.0 },
     frames: [
       { h: [0.2, 1.45, 0.58], hp: [0, -1, 0] },
       { h: [0.57, 1.45, 0.44] },
       { h: [0.78, 1.45, 0.1] },
     ],
-    props: [{ t: 'band', a: 'gripL', b: 'gripR' }],
+    props: [],
   },
   rotacion_externa: {
     cam: { az: 25, el: 12, dist: 4.2, ty: 1.0 },
@@ -472,7 +462,7 @@ const defs = {
       { h: [0.06, 1.16, 0.3], hp: [0, -1, -0.05] },
       { h: [0.49, 1.16, 0.165] },
     ],
-    props: [{ t: 'band', a: 'gripL', b: 'gripR' }],
+    props: [{ t: 'db', at: 'both', ax: 'z' }],
   },
   sentadilla_profunda: {
     cam: { az: 75, el: 8, dist: 4.2, ty: 0.85 },
@@ -497,7 +487,7 @@ const defs = {
       { r: [0, 0.78, 0], rr: [14, 0, 0], fL: [0.15, 0.08, 0.05], fR: [-0.15, 0.08, 0.05], kn: [0.3, 0.1, 1], hm: 1, h: [0.07, 0.14, 0.2], hp: [0.3, -1, 0] },
       { r: [0.1, 0.78, 0], fL: [0.44, 0.08, 0.05] },
     ],
-    props: [{ t: 'band', a: 'kneeL', b: 'kneeR' }],
+    props: [],
   },
   abrazos: {
     cam: { az: 30, el: 12, dist: 4.3, ty: 1.0 },
