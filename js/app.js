@@ -1,4 +1,4 @@
-import { DAYS, EXERCISES, MUSCLES, GUIDE, videoUrl } from './data.js';
+import { DAYS, EXERCISES, MUSCLES, GUIDE, WARMUP, WMOVES, videoUrl } from './data.js';
 import { getAnim } from './poses.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -14,7 +14,7 @@ const ICON = {
 
 /* ================= Almacenamiento ================= */
 const KEY = 'forma.v1';
-const blank = () => ({ v: 1, logs: {}, walk: {} });
+const blank = () => ({ v: 1, logs: {}, walk: {}, warm: {} });
 let db = (() => { try { return { ...blank(), ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return blank(); } })();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { toast('No se pudo guardar (almacenamiento lleno)'); } };
 
@@ -120,6 +120,7 @@ function renderHome() {
         <div class="card stack"><div><div class="stat">Duración est.</div><div class="stat-v num">${estMinutes(day)}<small>min</small></div></div>
           <div><div class="stat">Volumen</div><div class="stat-v num">${Math.round(vol).toLocaleString('es-CO')}<small>kg</small></div></div></div>
       </div>
+      ${warmHtml(day, date)}
       <div class="sec"><h2>Ejercicios</h2><span>${day.exercises.length} en total</span></div>
       <div class="exlist page">${day.exercises.map((e, i) => exRow(e, i, date)).join('')}</div>`;
   }
@@ -128,6 +129,16 @@ function renderHome() {
     <h1>${day.name}<small>${esc(day.title)}</small></h1>
     ${day.rest ? '' : `<p class="note">${esc(day.note)}</p>`}
     <div class="week">${weekHtml}</div></div>${body}`;
+}
+
+function warmHtml(day, date) {
+  const w = WARMUP[day.key]; if (!w) return '';
+  const st = db.warm[date] || {};
+  const n = w.items.filter((_, i) => st[i]).length;
+  return `<details class="card warm page"><summary><span class="wt">Calentamiento<small>${esc(w.focus)} · ≈10 min</small></span><b class="num wc" data-wcount>${n}/${w.items.length}</b></summary>
+    <ol>${w.items.map((it, i) => `<li><div class="wi${st[i] ? ' on' : ''}"><button class="wchk" data-warm="${date}|${i}" aria-label="Marcar ${esc(it.n)}" aria-pressed="${!!st[i]}"><i>${ICON.check}</i></button>
+      <button class="wtxt" data-ex="${it.x}"><span><b>${esc(it.n)}</b><em>${esc(it.t)}</em><small>${esc(it.d)}</small></span><s>${ICON.chev}</s></button></div></li>`).join('')}</ol>
+    <p class="note">Movimientos dinámicos, sin estiramientos largos antes de levantar. Si algo duele, omítelo.</p></details>`;
 }
 
 function exRow(e, i, date) {
@@ -217,7 +228,7 @@ async function showStage(ex) {
   try {
     const v = await getViewer();
     if (!curEx || curEx.id !== ex.id) return;
-    const anim = getAnim(ex.id);
+    const anim = getAnim(ex.anim || ex.id);
     msg.hidden = true;
     v.load(anim, ex.p, ex.s, MUSCLES);
     $$('#views button').forEach((b) => b.classList.toggle('on', b.dataset.v === 'three'));
@@ -230,8 +241,14 @@ async function showStage(ex) {
 }
 
 const syncBody = () => document.body.classList.toggle('in-ex', !sheet.hidden);
+const warmDay = (id) => Object.keys(WARMUP).find((k) => WARMUP[k].items.some((i) => i.x === id));
+function lookupEx(id) {
+  if (EXERCISES[id]) return EXERCISES[id];
+  const w = WMOVES[id], day = w && warmDay(id);
+  return w && day ? { ...w, day } : null;
+}
 function openEx(id) {
-  const ex = EXERCISES[id];
+  const ex = lookupEx(id);
   if (!ex) return;
   curEx = ex; ui.day = ex.day;
   sheet.hidden = false; syncBody();
@@ -247,8 +264,29 @@ function closeEx() {
   route();
 }
 
+function renderWarmEx() {
+  const ex = curEx, list = WARMUP[ex.day].items, idx = list.findIndex((i) => i.x === ex.id), it = list[idx];
+  const day = DAYS.find((d) => d.key === ex.day), date = dateFor(ex.day);
+  const done = !!(db.warm[date] || {})[idx], next = list[idx + 1];
+  $('#exCount').textContent = `${day.name} · Calent. ${idx + 1} / ${list.length}`;
+  exBody.innerHTML = `
+    <div class="ex-title"><h2>${esc(it.n)}</h2>
+      <div class="pn"><button data-nav="-1" ${idx === 0 ? 'disabled' : ''} aria-label="Anterior">${ICON.chevL}</button><button data-nav="1" ${!next ? 'disabled' : ''} aria-label="Siguiente">${ICON.chev}</button></div></div>
+    <p class="target"><b class="num">${esc(it.t)}</b> · calentamiento</p>
+    <div class="legend">
+      <div><label>Principal</label><span>${ex.p.map((m) => `<span style="white-space:nowrap"><i class="dot p"></i>${MUSCLES[m]}</span>`).join('&nbsp;&nbsp; ')}</span></div>
+      ${ex.s.length ? `<div><label>Secundario</label><span>${ex.s.map((m) => `<span style="white-space:nowrap"><i class="dot s"></i>${MUSCLES[m]}</span>`).join('&nbsp;&nbsp; ')}</span></div>` : ''}
+    </div>
+    <div class="card tech"><h3>Cómo hacerlo</h3><p>${esc(it.d)}</p>
+      <div class="tempo"><span>Ritmo <b>controlado</b></span><span>Esfuerzo <b>suave</b></span></div>
+      <a class="btn block" href="${videoUrl(it.n)}" target="_blank" rel="noopener">${ICON.play} Ver técnica en video</a></div>
+    <div class="nextbar" style="flex-direction:column"><button class="btn ${done ? '' : 'pri'} block" data-wdone>${done ? '✓ Hecho' : 'Marcar como hecho'}</button>
+      ${next ? `<button class="btn block" data-nav="1" style="margin-top:8px">Siguiente ${ICON.chev}</button>` : `<button class="btn pri block" data-finish style="margin-top:8px">Terminar calentamiento</button>`}</div>`;
+}
+
 function renderEx() {
   const ex = curEx; if (!ex) return;
+  if (ex.warm) return renderWarmEx();
   const day = dayOf(ex.id), list = day.exercises, idx = list.findIndex((e) => e.id === ex.id);
   const date = dateFor(ex.day);
   const log = ensureLog(date, ex);
@@ -293,6 +331,13 @@ function curLog() { return ensureLog(dateFor(curEx.day), curEx); }
 
 exBody.addEventListener('click', (e) => {
   const t = e.target.closest('button'); if (!t || !curEx) return;
+  if (curEx.warm) {
+    const list = WARMUP[curEx.day].items, idx = list.findIndex((i) => i.x === curEx.id), date = dateFor(curEx.day);
+    if (t.hasAttribute('data-wdone')) { const s = (db.warm[date] ||= {}); s[idx] = !s[idx]; save(); renderEx(); return; }
+    if (t.dataset.nav) { const n = list[idx + +t.dataset.nav]; if (n) { history.replaceState(null, '', '#/e/' + n.x); openEx(n.x); exBody.scrollTop = 0; } return; }
+    if (t.hasAttribute('data-finish')) goHome();
+    return;
+  }
   const row = t.closest('.set'); const i = row ? +row.dataset.i : null;
   const log = curLog();
   if (t.dataset.step) {
@@ -343,7 +388,12 @@ document.addEventListener('visibilitychange', () => {
 
 /* ================= Interacciones globales ================= */
 view.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-day],[data-ex],[data-walk],[data-prog],[data-act]'); if (!t) return;
+  const t = e.target.closest('[data-day],[data-ex],[data-walk],[data-prog],[data-act],[data-warm]'); if (!t) return;
+  if (t.dataset.warm) {
+    const [dt, i] = t.dataset.warm.split('|'); const s = (db.warm[dt] ||= {}); s[i] = !s[i]; save();
+    t.closest('.wi').classList.toggle('on', !!s[i]); t.setAttribute('aria-pressed', !!s[i]);
+    const box = t.closest('.warm'); box.querySelector('[data-wcount]').textContent = `${box.querySelectorAll('.wi.on').length}/${box.querySelectorAll('.wi').length}`; return;
+  }
   if (t.dataset.day) { ui.day = t.dataset.day; renderHome(); return; }
   if (t.dataset.ex) { location.hash = '#/e/' + t.dataset.ex; return; }
   if (t.dataset.walk) { db.walk[t.dataset.walk] = !db.walk[t.dataset.walk]; save(); renderHome(); return; }
@@ -367,7 +417,7 @@ function setNav(tab) { $$('#nav a').forEach((a) => a.classList.toggle('on', a.da
 function route() {
   const h = location.hash || '#/';
   const m = h.match(/^#\/e\/(\w+)/);
-  if (m && EXERCISES[m[1]]) {
+  if (m && lookupEx(m[1])) {
     if (!curEx || curEx.id !== m[1]) { renderHome(); setNav('home'); openEx(m[1]); }
     return;
   }

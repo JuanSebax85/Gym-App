@@ -232,3 +232,28 @@ h1 small{display:block;font-size:19px;font-weight:500;letter-spacing:-.01em;colo
 .lbl i{width:7px;height:7px;border-radius:50%}
 .lbl.p{border-color:rgba(255,77,109,.6);color:#fff;box-shadow:0 0 18px rgba(255,77,109,.28)}.lbl.p i{background:var(--p);box-shadow:0 0 8px var(--p)}
 .lbl.s{border-color:rgba(61,226,255,.45);color:#cfeaf2;font-weight:550;font-size:11.5px}.lbl.s i{background:var(--s);box-shadow:0 0 8px var(--s)}
+
+/* calentamiento */
+.warm{margin:0 0 18px;padding:0;overflow:hidden}
+.warm summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 16px;cursor:pointer}
+.warm summary::-webkit-details-marker{display:none}
+.warm .wt{font-size:16.5px;font-weight:600;letter-spacing:-.01em;display:flex;flex-direction:column;gap:3px}
+.warm .wt small{font-size:12.5px;font-weight:400;color:var(--mute);letter-spacing:0}
+.warm .wc{font-size:13px;color:var(--accent);background:rgba(200,255,77,.1);padding:4px 10px;border-radius:99px}
+.warm ol{list-style:none;margin:0;padding:0 8px 4px;border-top:1px solid var(--line)}
+.warm li+li{border-top:1px solid var(--line)}
+.wi{display:grid;grid-template-columns:44px 1fr;align-items:start}
+.wchk{padding:13px 10px 0 8px;display:block}
+.wchk i{width:24px;height:24px;border-radius:8px;border:1.5px solid var(--line2);display:grid;place-items:center}
+.wchk i svg{width:15px;height:15px;fill:none;stroke:var(--accent-ink);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;opacity:0}
+.wi.on .wchk i{background:var(--accent);border-color:var(--accent)}
+.wi.on .wchk i svg{opacity:1}
+.wtxt{display:grid;grid-template-columns:1fr 18px;gap:8px;align-items:center;text-align:left;padding:12px 6px 12px 0;width:100%}
+.wtxt span{display:grid;gap:3px}
+.wtxt b{font-size:15px;font-weight:600}
+.wtxt em{font-style:normal;font-size:12.5px;color:var(--accent)}
+.wtxt small{font-size:13px;line-height:1.4;color:var(--mute)}
+.wtxt s{text-decoration:none;color:var(--dim)}
+.wtxt s svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.wi.on .wtxt b{color:var(--mute);text-decoration:line-through;text-decoration-color:var(--dim)}
+.warm .note{margin:4px 16px 14px;font-size:12.5px}

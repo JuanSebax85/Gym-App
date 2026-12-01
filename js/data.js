@@ -172,6 +172,97 @@ export const DAYS = [
   },
 ];
 
+
+// Calentamiento previo (~10 min) por día: general → movilidad → activación → series de aproximación.
+// Dinámico (sin estiramientos estáticos largos antes de levantar).
+const wi = (x, n, t, d) => ({ x, n, t, d });
+export const WARMUP = {
+  lun: {
+    focus: 'Pecho, espalda y hombros',
+    items: [
+      wi('marcha', 'Cardio suave', '3 min', 'Remo, elíptica o bicicleta a ritmo fácil; debes poder hablar. Sube un poco la intensidad el último minuto.'),
+      wi('circulos_brazos', 'Círculos de brazos', '2 × 10', 'Brazos extendidos, círculos grandes hacia adelante y 10 hacia atrás. Aumenta el recorrido poco a poco.'),
+      wi('rotacion_toracica', 'Rotación torácica', '8 c/lado', 'De pie con los brazos cruzados al pecho: gira el torso hacia un lado y otro moviendo solo la parte alta de la espalda; la cadera queda quieta.'),
+      wi('retraccion_banda', 'Retracción escapular con banda', '2 × 12', 'Banda a la altura del pecho, separa las manos juntando las escápulas. Sin encoger los hombros.'),
+      wi('rotacion_externa', 'Rotación externa de hombro', '2 × 12 c/lado', 'Codo pegado a la costilla a 90°, banda o mancuerna muy ligera; gira el antebrazo hacia afuera.'),
+      wi('ap_lun', 'Series de aproximación', '2–3 series', 'Primer ejercicio del día: barra vacía × 10, ~50 % del peso de trabajo × 5 y ~70 % × 3. Descansa 30–60 s entre ellas.'),
+    ],
+  },
+  mar: {
+    focus: 'Cuádriceps, glúteo y cadera',
+    items: [
+      wi('marcha', 'Cardio suave', '3 min', 'Bicicleta o caminata inclinada a ritmo fácil.'),
+      wi('sentadilla_profunda', 'Sentadilla profunda con pausa', '2 × 8', 'Peso corporal, pies al ancho de hombros; baja lo más profundo que puedas con la espalda recta y haz 2 s de pausa abajo.'),
+      wi('rodilla_pared', 'Rodilla a la pared (tobillo)', '10 c/lado', 'Pie a ~10 cm de la pared; lleva la rodilla a tocarla sin levantar el talón.'),
+      wi('zancada_rotacion', 'Zancada con rotación', '5 c/lado', 'Paso largo adelante, baja la cadera y, con las manos juntas al frente, rota el torso hacia la pierna de adelante. Vuelve al centro y cambia de pierna.'),
+      wi('caminata_lateral', 'Caminata lateral con banda', '2 × 10 pasos', 'Banda sobre las rodillas, semisentadilla, pasos laterales sin juntar los pies. Activa el glúteo medio.'),
+      wi('ap_mar', 'Series de aproximación', '2–3 series', 'Sentadilla en Smith: barra vacía × 10, ~50 % × 5 y ~70 % × 3.'),
+    ],
+  },
+  jue: {
+    focus: 'Pecho, hombros y tríceps',
+    items: [
+      wi('marcha', 'Cardio suave', '3 min', 'Remo, elíptica o bicicleta a ritmo fácil.'),
+      wi('abrazos', 'Abrazos y aperturas dinámicas', '2 × 10', 'Abre los brazos en cruz y cierra “abrazándote” alternando el brazo que va arriba. Controlado.'),
+      wi('flexiones_escapulares', 'Flexiones escapulares', '2 × 10', 'En posición de plancha con brazos rectos: deja que el pecho se hunda entre las escápulas y empuja para separarlas.'),
+      wi('rotacion_externa', 'Rotación externa de hombro', '2 × 12 c/lado', 'Codo a 90° pegado al costado, banda o mancuerna ligera.'),
+      wi('triceps_ligera', 'Extensión de tríceps ligera', '1 × 15', 'Polea con poco peso o banda, codos fijos; prepara el codo para empujar.'),
+      wi('ap_jue', 'Series de aproximación', '2–3 series', 'Primer press del día: ~50 % del peso de trabajo × 8, ~70 % × 4 y ~85 % × 2.'),
+    ],
+  },
+  vie: {
+    focus: 'Espalda y bíceps',
+    items: [
+      wi('marcha', 'Cardio suave', '3 min', 'Remo o elíptica a ritmo fácil.'),
+      wi('gato_vaca', 'Gato–vaca', '10 reps', 'En cuadrupedia: redondea la espalda y luego arquéala despacio, moviendo toda la columna.'),
+      wi('colgado_activo', 'Colgado activo', '2 × 20 s', 'Cuélgate de la barra (o de la polea alta) y baja las escápulas sin doblar los codos. Si no puedes, usa el jalón con poco peso.'),
+      wi('retraccion_banda', 'Retracción escapular con banda', '2 × 12', 'Separa las manos llevando las escápulas hacia atrás y abajo.'),
+      wi('face_pull_ligero', 'Face pull ligero', '1 × 15', 'Polea a la cara con muy poco peso, tira hacia las orejas. Activa el hombro posterior.'),
+      wi('ap_vie', 'Series de aproximación', '2–3 series', 'Primer jalón del día: ~50 % del peso de trabajo × 8, ~70 % × 4 y ~85 % × 2.'),
+    ],
+  },
+  sab: {
+    focus: 'Glúteo y femoral',
+    items: [
+      wi('marcha', 'Cardio suave', '3 min', 'Bicicleta o caminata inclinada a ritmo fácil.'),
+      wi('puente_gluteo', 'Puente de glúteo', '2 × 12', 'Boca arriba, sube la cadera apretando el glúteo 1 s arriba; sin arquear la zona lumbar.'),
+      wi('bird_dog', 'Bird-dog', '8 c/lado', 'En cuadrupedia estira brazo y pierna contrarios sin rotar la cadera; pausa 1–2 s.'),
+      wi('bisagra_palo', 'Bisagra de cadera con palo', '10 reps', 'Palo pegado a la espalda (cabeza, dorsales y glúteos); lleva la cadera atrás con rodillas casi rectas hasta sentir el femoral.'),
+      wi('caminata_lateral', 'Caminata lateral con banda', '2 × 10 pasos', 'Banda sobre las rodillas, semisentadilla y pasos laterales.'),
+      wi('ap_sab', 'Series de aproximación', '2–3 series', 'Primer ejercicio (peso muerto rumano o hip thrust): barra vacía × 10, ~50 % × 5 y ~70 % × 3.'),
+    ],
+  },
+};
+
+// Movimientos de calentamiento (animación + músculos). "anim" reutiliza la animación de otro ejercicio.
+const wm = (id, name, p, s = [], anim = null) => ({ id, name, p, s, anim, warm: true });
+export const WMOVES = Object.fromEntries([
+  wm('marcha', 'Cardio suave (marcha)', ['cuadriceps', 'gluteo'], ['gemelos']),
+  wm('circulos_brazos', 'Círculos de brazos', ['hombro_ant', 'hombro_lat', 'hombro_post'], ['trapecio']),
+  wm('rotacion_toracica', 'Rotación torácica', ['oblicuos', 'espalda_media'], ['abdomen', 'lumbar']),
+  wm('retraccion_banda', 'Retracción escapular con banda', ['espalda_media', 'hombro_post'], ['trapecio']),
+  wm('rotacion_externa', 'Rotación externa de hombro', ['hombro_post'], ['espalda_media']),
+  wm('sentadilla_profunda', 'Sentadilla profunda con pausa', ['cuadriceps', 'gluteo'], ['aductores', 'abdomen']),
+  wm('rodilla_pared', 'Rodilla a la pared', ['gemelos'], ['cuadriceps']),
+  wm('zancada_rotacion', 'Zancada con rotación', ['cuadriceps', 'gluteo'], ['oblicuos']),
+  wm('caminata_lateral', 'Caminata lateral con banda', ['gluteo_medio'], ['gluteo']),
+  wm('abrazos', 'Abrazos y aperturas dinámicas', ['pecho'], ['hombro_ant']),
+  wm('flexiones_escapulares', 'Flexiones escapulares', ['espalda_media', 'pecho'], ['hombro_ant']),
+  wm('triceps_ligera', 'Extensión de tríceps ligera', ['triceps'], [], 'triceps_polea_barra'),
+  wm('gato_vaca', 'Gato–vaca', ['abdomen', 'lumbar'], ['espalda_media']),
+  wm('colgado_activo', 'Colgado activo', ['dorsal'], ['antebrazo', 'trapecio']),
+  wm('face_pull_ligero', 'Face pull ligero', ['hombro_post', 'espalda_media'], ['trapecio'], 'face_pull'),
+  wm('puente_gluteo', 'Puente de glúteo', ['gluteo'], ['femoral']),
+  wm('bird_dog', 'Bird-dog', ['lumbar', 'gluteo'], ['abdomen', 'hombro_ant']),
+  wm('bisagra_palo', 'Bisagra de cadera con palo', ['femoral', 'gluteo'], ['lumbar']),
+  wm('ap_lun', 'Serie de aproximación · press de banca', ['pecho'], ['triceps', 'hombro_ant'], 'press_banca_smith'),
+  wm('ap_mar', 'Serie de aproximación · sentadilla', ['cuadriceps', 'gluteo'], ['abdomen', 'lumbar'], 'sentadilla_smith'),
+  wm('ap_jue', 'Serie de aproximación · press inclinado', ['pecho', 'hombro_ant'], ['triceps'], 'press_inclinado_mancuernas'),
+  wm('ap_vie', 'Serie de aproximación · jalón al pecho', ['dorsal'], ['biceps', 'espalda_media'], 'jalon_pecho'),
+  wm('ap_sab', 'Serie de aproximación · peso muerto rumano', ['femoral', 'gluteo'], ['lumbar']
+    , 'peso_muerto_rumano'),
+].map((m) => [m.id, m]));
+
 export const EXERCISES = Object.fromEntries(
   DAYS.flatMap((d) => d.exercises.map((e) => [e.id, { ...e, day: d.key }]))
 );

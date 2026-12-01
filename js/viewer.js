@@ -546,6 +546,20 @@ export class Viewer {
           bar.scale.x = len;
           o.children.forEach((c) => { if (c.userData.end) c.position.x = c.userData.end * len / 2; });
         });
+      } else if (d.t === 'band' || d.t === 'rod') {
+        // varilla / banda elástica entre dos articulaciones (d.a, d.b); d.ext alarga más allá de los extremos
+        const mat = d.t === 'band' ? new THREE.MeshBasicMaterial({ color: '#c8ff4d' }) : pm;
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(d.r || (d.t === 'band' ? 0.007 : 0.014), d.r || (d.t === 'band' ? 0.007 : 0.014), 1, 8), mat);
+        this.propsG.add(m);
+        const Y = new V3(0, 1, 0), dir = new V3();
+        this._dyn.push((j) => {
+          const p = j[d.a], q = j[d.b];
+          dir.copy(q).sub(p); const len = dir.length();
+          m.position.copy(p).add(q).multiplyScalar(0.5);
+          m.scale.y = len + 2 * (d.ext || 0);
+          if (len > 1e-4) m.quaternion.setFromUnitVectors(Y, dir.normalize());
+        });
+        continue;
       } else if (d.t === 'db') {
         const make = () => {
           const g = new THREE.Group();
