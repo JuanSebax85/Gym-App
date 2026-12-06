@@ -1,7 +1,7 @@
 // Service worker: la app funciona sin conexión (útil en el gym con mala señal).
-const VERSION = 'forma-v10';
+const VERSION = 'forma-v11';
 const CORE = [
-  './', 'index.html', 'css/style.css', 'js/app.js', 'js/data.js', 'js/poses.js', 'js/viewer.js',
+  './', 'index.html', 'css/style.css', 'js/app.js', 'js/data.js', 'js/poses.js', 'js/viewer.js', 'js/sync.js',
   'vendor/three.min.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
 ];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(CORE)).then(() => self.skipWaiting())); });

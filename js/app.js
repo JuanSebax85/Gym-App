@@ -1,5 +1,6 @@
 import { DAYS, EXERCISES, MUSCLES, GUIDE, WARMUP, WMOVES, videoUrl } from './data.js';
 import { getAnim } from './poses.js';
+import * as sync from './sync.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -16,7 +17,41 @@ const ICON = {
 const KEY = 'forma.v1';
 const blank = () => ({ v: 1, logs: {}, walk: {}, warm: {} });
 let db = (() => { try { return { ...blank(), ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return blank(); } })();
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { toast('No se pudo guardar (almacenamiento lleno)'); } };
+const save = (bump = true) => {
+  if (bump) db.t = Date.now();
+  try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { toast('No se pudo guardar (almacenamiento lleno)'); }
+  if (bump) schedulePush();
+};
+
+/* ================= Sincronización (Supabase) ================= */
+const syncUi = { msg: '', last: null, step: 'email', mail: '', busy: false };
+let pushTimer = null;
+function schedulePush() {
+  if (!sync.signedIn()) return;
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => syncNow(), 1800);
+}
+async function syncNow({ first = false, quiet = true } = {}) {
+  if (!sync.signedIn() || syncUi.busy || !navigator.onLine) return;
+  syncUi.busy = true;
+  try {
+    const remote = await sync.pull();
+    const rd = remote?.data && typeof remote.data === 'object' ? remote.data : null;
+    if (!rd || !Object.keys(rd).length) { await sync.push(db); }
+    else if (first) { db = { ...blank(), ...sync.merge(rd, db) }; save(false); await sync.push(db); }
+    else if ((rd.t || 0) > (db.t || 0)) { db = { ...blank(), ...rd }; save(false); }
+    else if ((rd.t || 0) < (db.t || 0)) { await sync.push(db); }
+    syncUi.last = new Date(); syncUi.msg = '';
+    if (!quiet) toast('Sincronizado');
+    if (!location.hash.startsWith('#/e/')) route();
+  } catch (e) {
+    syncUi.msg = e.status === 404 || /app_state/.test(e.message) ? 'Falta crear la tabla en Supabase' : 'No se pudo sincronizar';
+    if (!quiet) toast(syncUi.msg);
+  } finally { syncUi.busy = false; if (location.hash === '#/p') renderProgress(); }
+}
+window.addEventListener('online', () => syncNow());
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow(); });
+
 
 /* ================= Fechas ================= */
 const pad = (n) => String(n).padStart(2, '0');
@@ -181,6 +216,20 @@ function bigChart(ss) {
     <text x="2" y="${py + 3}">${fmtKg(mx)}</text><text x="2" y="${H - py + 3}">${fmtKg(mn)}</text>
     <path class="ar" d="${area}"/><path class="ln" d="${line}"/>${ss.map((s, i) => `<circle cx="${x(i)}" cy="${y(s.top)}" r="3.5"/>`).join('')}</svg>`;
 }
+function accountHtml() {
+  if (sync.signedIn()) {
+    const t = syncUi.last ? syncUi.last.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' }) : '—';
+    return `<p class="note" style="margin:0 0 4px">Conectado como <b>${esc(sync.email() || '')}</b></p>
+      <p class="note" style="margin:0 0 12px">Tus registros se guardan en la nube y se sincronizan solos. Última sincronización: ${t}.${syncUi.msg ? ` <span style="color:#ff8a9c">${esc(syncUi.msg)}</span>` : ''}</p>
+      <div class="tools"><button class="btn sm" data-act="sync-now">${syncUi.busy ? 'Sincronizando…' : 'Sincronizar ahora'}</button><button class="btn sm" data-act="sync-out">Cerrar sesión</button></div>`;
+  }
+  return `<p class="note" style="margin:0 0 10px">Inicia sesión para guardar tus registros en la nube y verlos en cualquier dispositivo. Si es tu primera vez, toca “Crear cuenta”.</p>
+    <input class="inp" id="syncMail" type="email" inputmode="email" autocomplete="email" placeholder="tu@correo.com" value="${esc(syncUi.mail)}">
+    <input class="inp" id="syncPass" type="password" autocomplete="current-password" placeholder="Contraseña (mínimo 6 caracteres)" style="margin-top:8px">
+    <div class="tools"><button class="btn sm pri" data-act="sync-in">Entrar</button><button class="btn sm" data-act="sync-up">Crear cuenta</button></div>
+    ${syncUi.msg ? `<p class="note" style="margin:10px 0 0;color:#ff8a9c">${esc(syncUi.msg)}</p>` : ''}`;
+}
+
 function renderProgress() {
   const wd = weekDates();
   let sets = 0, vol = 0, days = 0;
@@ -202,8 +251,10 @@ function renderProgress() {
   view.innerHTML = `<div class="page"><div class="eyebrow"><i></i>Esta semana</div><h1>Progreso</h1>
     <div class="tiles"><div class="tile"><small>Días</small><b>${days}</b></div><div class="tile"><small>Series</small><b>${sets}</b></div>
     <div class="tile"><small>Vol. (kg)</small><b>${Math.round(vol).toLocaleString('es-CO')}</b></div></div>${rows}
+    <div class="sec" style="margin-top:22px"><h2>Cuenta y sincronización</h2></div>
+    <div class="card">${accountHtml()}</div>
     <div class="sec" style="margin-top:22px"><h2>Tus datos</h2></div>
-    <div class="card"><p class="note" style="margin:0 0 12px">Todo se guarda solo en este teléfono. Exporta una copia de vez en cuando por si cambias de dispositivo o borras los datos del navegador.</p>
+    <div class="card"><p class="note" style="margin:0 0 12px">Siempre se guarda primero en este teléfono. Exporta una copia de vez en cuando como respaldo extra.</p>
     <div class="tools"><button class="btn sm" data-act="export">Exportar</button><button class="btn sm" data-act="import">Importar</button><button class="btn sm" data-act="reset">Borrar todo</button></div></div></div>`;
 }
 
@@ -398,6 +449,19 @@ view.addEventListener('click', (e) => {
   if (t.dataset.ex) { location.hash = '#/e/' + t.dataset.ex; return; }
   if (t.dataset.walk) { db.walk[t.dataset.walk] = !db.walk[t.dataset.walk]; save(); renderHome(); return; }
   if (t.dataset.prog) { ui.openProg = ui.openProg === t.dataset.prog ? null : t.dataset.prog; const y = view.scrollTop; renderProgress(); view.scrollTop = y; return; }
+  if (t.dataset.act === 'sync-in' || t.dataset.act === 'sync-up') {
+    const mail = ($('#syncMail')?.value || '').trim(), pass = $('#syncPass')?.value || ''; syncUi.mail = mail;
+    if (!/^\S+@\S+\.\S+$/.test(mail)) { syncUi.msg = 'Escribe un correo válido'; renderProgress(); return; }
+    if (pass.length < 6) { syncUi.msg = 'La contraseña debe tener al menos 6 caracteres'; renderProgress(); return; }
+    const up = t.dataset.act === 'sync-up'; t.disabled = true; t.textContent = 'Un momento…';
+    (up ? sync.signUp(mail, pass) : sync.signIn(mail, pass))
+      .then(async () => { syncUi.msg = ''; await syncNow({ first: true, quiet: false }); })
+      .catch((e) => { syncUi.msg = e.confirm ? 'Falta desactivar “Confirm email” en Supabase' : up ? (/registered|exists/i.test(e.message) ? 'Ese correo ya tiene cuenta: toca “Entrar”' : 'No se pudo crear la cuenta: ' + e.message) : 'Correo o contraseña incorrectos'; })
+      .finally(renderProgress);
+    return;
+  }
+  if (t.dataset.act === 'sync-now') { syncNow({ quiet: false }).then(renderProgress); return; }
+  if (t.dataset.act === 'sync-out' && confirm('¿Cerrar sesión? Tus datos seguirán en este teléfono y en la nube.')) { sync.signOut(); syncUi.last = null; renderProgress(); return; }
   if (t.dataset.act === 'export') {
     const blob = new Blob([JSON.stringify(db, null, 1)], { type: 'application/json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `forma-respaldo-${iso(today())}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
@@ -436,3 +500,6 @@ route();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 }
+
+// sincroniza al abrir la app
+syncNow();
