@@ -31,21 +31,58 @@ function schedulePush() {
   clearTimeout(pushTimer);
   pushTimer = setTimeout(() => syncNow(), 1800);
 }
+// Un "día" = series + marcas de ese día. Se compara contra la última versión enviada (db.sig) para saber qué falta subir.
+const dayDoc = (d) => JSON.stringify([db.logs[d] || {}, db.walk[d] || false, db.warm[d] || {}]);
+const allDates = () => [...new Set([...Object.keys(db.logs), ...Object.keys(db.walk), ...Object.keys(db.warm)])];
+const exName = (id) => (EXERCISES[id] || WMOVES[id] || {}).name || id;
+
 async function syncNow({ first = false, quiet = true } = {}) {
   if (!sync.signedIn() || syncUi.busy || !navigator.onLine) return;
   syncUi.busy = true;
   try {
-    const remote = await sync.pull();
-    const rd = remote?.data && typeof remote.data === 'object' ? remote.data : null;
-    if (!rd || !Object.keys(rd).length) { await sync.push(db); }
-    else if (first) { db = { ...blank(), ...sync.merge(rd, db) }; save(false); await sync.push(db); }
-    else if ((rd.t || 0) > (db.t || 0)) { db = { ...blank(), ...rd }; save(false); }
-    else if ((rd.t || 0) < (db.t || 0)) { await sync.push(db); }
+    // 1) bajar lo que hay en la nube
+    const [rs, rc] = await Promise.all([sync.fetchAll('sets', 'performed_on,exercise_id,set_no,weight_kg,reps,done'), sync.fetchAll('checks', 'day,kind,item,done')]);
+    const rLogs = {}, rWalk = {}, rWarm = {};
+    for (const r of rs) { ((rLogs[r.performed_on] ||= {})[r.exercise_id] ||= [])[r.set_no - 1] = { kg: r.weight_kg == null ? '' : +r.weight_kg, reps: r.reps ?? '', done: !!r.done }; }
+    for (const r of rc) { if (r.kind === 'walk') rWalk[r.day] = !!r.done; else if (r.kind === 'warmup') (rWarm[r.day] ||= {})[r.item] = !!r.done; }
+    const sig = db.sig || {};
+    const local = new Set(allDates());
+    const remote = new Set([...Object.keys(rLogs), ...Object.keys(rWalk), ...Object.keys(rWarm)]);
+    // 2) fechas con cambios locales sin subir (o primera vez)
+    const dirty = new Set([...local].filter((d) => sig[d] !== dayDoc(d)));
+    for (const d of Object.keys(sig)) if (!local.has(d)) dirty.add(d); // borradas aquí
+    // 3) las fechas limpias se actualizan con la nube
+    for (const d of new Set([...remote, ...local])) {
+      if (dirty.has(d)) continue;
+      if (remote.has(d)) {
+        if (rLogs[d]) db.logs[d] = Object.fromEntries(Object.entries(rLogs[d]).map(([k, v]) => [k, v.filter(Boolean)])); else delete db.logs[d];
+        if (d in rWalk) db.walk[d] = rWalk[d]; else delete db.walk[d];
+        if (rWarm[d]) db.warm[d] = rWarm[d]; else delete db.warm[d];
+      } else { delete db.logs[d]; delete db.walk[d]; delete db.warm[d]; } // la nube ya no la tiene
+    }
+    // 4) subir las fechas con cambios locales
+    const dates = [...dirty];
+    if (dates.length) {
+      const sets = [], checks = [], ex = new Map();
+      for (const d of dates) {
+        for (const [id, arr] of Object.entries(db.logs[d] || {})) {
+          arr.forEach((s, i) => { sets.push({ performed_on: d, exercise_id: id, set_no: i + 1, weight_kg: s.kg === '' || s.kg == null ? null : Number(s.kg), reps: s.reps === '' || s.reps == null ? null : parseInt(s.reps, 10), done: !!s.done }); });
+          ex.set(id, { id, name: exName(id) });
+        }
+        if (d in db.walk) checks.push({ day: d, kind: 'walk', item: 'walk', done: !!db.walk[d] });
+        for (const [i, v] of Object.entries(db.warm[d] || {})) checks.push({ day: d, kind: 'warmup', item: String(i), done: !!v });
+      }
+      await sync.ensureExercises([...ex.values()]);
+      await sync.replaceDates(dates, sets, checks);
+    }
+    // 5) recordar lo enviado
+    db.sig = Object.fromEntries(allDates().map((d) => [d, dayDoc(d)]));
+    save(false);
     syncUi.last = new Date(); syncUi.msg = '';
     if (!quiet) toast('Sincronizado');
     if (!location.hash.startsWith('#/e/')) route();
   } catch (e) {
-    syncUi.msg = e.status === 404 || /app_state/.test(e.message) ? 'Falta crear la tabla en Supabase' : 'No se pudo sincronizar';
+    syncUi.msg = e.status === 404 || /relation|schema cache|sets|checks/i.test(e.message) ? 'Falta crear las tablas en Supabase (supabase.sql)' : 'No se pudo sincronizar';
     if (!quiet) toast(syncUi.msg);
   } finally { syncUi.busy = false; if (location.hash === '#/p') renderProgress(); }
 }

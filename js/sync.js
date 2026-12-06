@@ -46,26 +46,42 @@ async function token() {
   return session.access_token;
 }
 
-// Devuelve { data, updated_at } o null si aún no hay fila.
-export async function pull() {
-  const t = await token();
-  const rows = await call(`/rest/v1/app_state?select=data,updated_at&user_id=eq.${session.user.id}`, { headers: H(t) });
-  return rows[0] || null;
-}
+const uid = () => session.user.id;
 
-export async function push(data) {
-  const t = await token();
-  await call('/rest/v1/app_state?on_conflict=user_id', {
-    method: 'POST', headers: { ...H(t), Prefer: 'resolution=merge-duplicates,return=minimal' },
-    body: JSON.stringify({ user_id: session.user.id, data, updated_at: new Date().toISOString() }),
-  });
-}
-
-// Unión de dos copias: en conflicto gana "mine" (la copia de este dispositivo).
-export function merge(theirs, mine) {
-  const out = { ...theirs, ...mine, logs: {}, walk: { ...(theirs.walk || {}), ...(mine.walk || {}) }, warm: {} };
-  for (const src of [theirs.logs || {}, mine.logs || {}]) for (const [d, exs] of Object.entries(src)) out.logs[d] = { ...(out.logs[d] || {}), ...exs };
-  for (const src of [theirs.warm || {}, mine.warm || {}]) for (const [d, st] of Object.entries(src)) out.warm[d] = { ...(out.warm[d] || {}), ...st };
-  out.t = Math.max(theirs.t || 0, mine.t || 0);
+// Lee todas las filas de una tabla (paginado de 1000 en 1000). RLS ya filtra por usuario.
+export async function fetchAll(table, cols) {
+  const t = await token(), out = [];
+  for (let from = 0; ; from += 1000) {
+    const rows = await call(`/rest/v1/${table}?select=${cols}`, { headers: { ...H(t), 'Range-Unit': 'items', Range: `${from}-${from + 999}` } });
+    out.push(...rows);
+    if (rows.length < 1000) break;
+  }
   return out;
+}
+
+const chunks = (a, n) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
+
+// Reemplaza por completo lo guardado para esas fechas (series y marcas) por las filas dadas.
+export async function replaceDates(dates, sets, checks) {
+  const t = await token();
+  for (const part of chunks(dates, 40)) {
+    const list = `in.(${part.join(',')})`;
+    await call(`/rest/v1/sets?performed_on=${list}`, { method: 'DELETE', headers: H(t) });
+    await call(`/rest/v1/checks?day=${list}`, { method: 'DELETE', headers: H(t) });
+  }
+  const post = (table, rows, conflict) => call(`/rest/v1/${table}?on_conflict=${conflict}`, {
+    method: 'POST', headers: { ...H(t), Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(rows.map((r) => ({ user_id: uid(), ...r }))),
+  });
+  for (const part of chunks(sets, 500)) await post('sets', part, 'user_id,performed_on,exercise_id,set_no');
+  for (const part of chunks(checks, 500)) await post('checks', part, 'user_id,day,kind,item');
+}
+
+// Registra los ejercicios que aparecen en las series (catálogo general; no sobrescribe los existentes).
+export async function ensureExercises(list) {
+  if (!list.length) return;
+  const t = await token();
+  await call('/rest/v1/exercises?on_conflict=user_id,id', {
+    method: 'POST', headers: { ...H(t), Prefer: 'resolution=ignore-duplicates,return=minimal' },
+    body: JSON.stringify(list.map((e) => ({ user_id: uid(), id: e.id, name: e.name }))),
+  });
 }
