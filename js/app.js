@@ -24,7 +24,7 @@ const save = (bump = true) => {
 };
 
 /* ================= Sincronización (Supabase) ================= */
-const syncUi = { msg: '', last: null, step: 'email', mail: '', busy: false };
+const syncUi = { mode: 'in', msg: '', last: null, step: 'email', mail: '', busy: false };
 let pushTimer = null;
 function schedulePush() {
   if (!sync.signedIn()) return;
@@ -267,6 +267,21 @@ function accountHtml() {
     ${syncUi.msg ? `<p class="note" style="margin:10px 0 0;color:#ff8a9c">${esc(syncUi.msg)}</p>` : ''}`;
 }
 
+function renderLogin() {
+  document.body.classList.add('auth');
+  const up = syncUi.mode === 'up';
+  view.innerHTML = `<div class="login">
+    <div class="brand">FORMA</div>
+    <h1>${up ? 'Crea tu cuenta' : 'Bienvenido'}<small>${up ? 'Tus registros quedarán guardados en la nube' : 'Inicia sesión para ver tu rutina y tu progreso'}</small></h1>
+    <input class="inp" id="syncMail" type="email" inputmode="email" autocomplete="email" placeholder="tu@correo.com" value="${esc(syncUi.mail)}">
+    <input class="inp" id="syncPass" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" placeholder="Contraseña (mínimo 6 caracteres)">
+    <button class="btn pri go" data-act="${up ? 'sync-up' : 'sync-in'}">${up ? 'Crear cuenta' : 'Entrar'}</button>
+    ${syncUi.msg ? `<p class="err">${esc(syncUi.msg)}</p>` : ''}
+    <div class="alt">${up ? '¿Ya tienes cuenta?' : '¿Primera vez?'} <button data-act="sync-mode">${up ? 'Iniciar sesión' : 'Crear cuenta'}</button></div>
+  </div>`;
+  sheet.hidden = true; view.scrollTop = 0;
+}
+
 function renderProgress() {
   const wd = weekDates();
   let sets = 0, vol = 0, days = 0;
@@ -488,17 +503,18 @@ view.addEventListener('click', (e) => {
   if (t.dataset.prog) { ui.openProg = ui.openProg === t.dataset.prog ? null : t.dataset.prog; const y = view.scrollTop; renderProgress(); view.scrollTop = y; return; }
   if (t.dataset.act === 'sync-in' || t.dataset.act === 'sync-up') {
     const mail = ($('#syncMail')?.value || '').trim(), pass = $('#syncPass')?.value || ''; syncUi.mail = mail;
-    if (!/^\S+@\S+\.\S+$/.test(mail)) { syncUi.msg = 'Escribe un correo válido'; renderProgress(); return; }
-    if (pass.length < 6) { syncUi.msg = 'La contraseña debe tener al menos 6 caracteres'; renderProgress(); return; }
+    if (!/^\S+@\S+\.\S+$/.test(mail)) { syncUi.msg = 'Escribe un correo válido'; sync.signedIn() ? renderProgress() : renderLogin(); return; }
+    if (pass.length < 6) { syncUi.msg = 'La contraseña debe tener al menos 6 caracteres'; sync.signedIn() ? renderProgress() : renderLogin(); return; }
     const up = t.dataset.act === 'sync-up'; t.disabled = true; t.textContent = 'Un momento…';
     (up ? sync.signUp(mail, pass) : sync.signIn(mail, pass))
       .then(async () => { syncUi.msg = ''; await syncNow({ first: true, quiet: false }); })
       .catch((e) => { syncUi.msg = e.confirm ? 'Falta desactivar “Confirm email” en Supabase' : up ? (/registered|exists/i.test(e.message) ? 'Ese correo ya tiene cuenta: toca “Entrar”' : 'No se pudo crear la cuenta: ' + e.message) : 'Correo o contraseña incorrectos'; })
-      .finally(renderProgress);
+      .finally(() => { lastHash = ''; route(); });
     return;
   }
   if (t.dataset.act === 'sync-now') { syncNow({ quiet: false }).then(renderProgress); return; }
-  if (t.dataset.act === 'sync-out' && confirm('¿Cerrar sesión? Tus datos seguirán en este teléfono y en la nube.')) { sync.signOut(); syncUi.last = null; renderProgress(); return; }
+  if (t.dataset.act === 'sync-out' && confirm('¿Cerrar sesión? Tus datos seguirán en este teléfono y en la nube.')) { sync.signOut(); syncUi.last = null; syncUi.msg = ''; syncUi.mode = 'in'; location.hash = '#/'; route(); return; }
+  if (t.dataset.act === 'sync-mode') { syncUi.mode = syncUi.mode === 'up' ? 'in' : 'up'; syncUi.msg = ''; syncUi.mail = ($('#syncMail')?.value || '').trim(); renderLogin(); return; }
   if (t.dataset.act === 'export') {
     const blob = new Blob([JSON.stringify(db, null, 1)], { type: 'application/json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `forma-respaldo-${iso(today())}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
@@ -516,6 +532,8 @@ view.addEventListener('click', (e) => {
 /* ================= Router ================= */
 function setNav(tab) { $$('#nav a').forEach((a) => a.classList.toggle('on', a.dataset.tab === tab)); }
 function route() {
+  if (!sync.signedIn()) { renderLogin(); return; }
+  document.body.classList.remove('auth');
   const h = location.hash || '#/';
   const m = h.match(/^#\/e\/(\w+)/);
   if (m && lookupEx(m[1])) {
@@ -531,6 +549,8 @@ function route() {
   lastHash = h;
 }
 let lastHash = '';
+view.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'syncPass') $('.login .go')?.click(); });
+['gesturestart', 'gesturechange', 'gestureend'].forEach((n) => document.addEventListener(n, (e) => e.preventDefault()));
 window.addEventListener('hashchange', route);
 route();
 
